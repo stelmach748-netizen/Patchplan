@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Patchplan: AV wiring schematics</title>
+<meta name="claude:search" content="A tool for drawing AV wiring schematics. Add rooms and devices with their inputs and outputs, patch them in a matrix, and get a colour-coded signal flow diagram with draggable rooms.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#e9edf0;--card:#fff;--ink:#17222d;--dim:#5b6975;--line:#c3ccd4;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#161b20;--card:#222a32;--ink:#e8eef2;--dim:#9aa8b4;--line:#3d4955}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#161b20;--card:#222a32;--ink:#e8eef2;--dim:#9aa8b4;--line:#3d4955}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px Barlow,system-ui,sans-serif;padding:16px}
+h1{font-size:24px;margin:0 0 10px}h2{font-size:17px;margin:0 0 8px}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:5px 8px;max-width:100%}
+button{cursor:pointer}button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px}
+.scroll{overflow:auto}td,th{border:1px solid var(--line);padding:5px 8px;text-align:left}table{border-collapse:collapse}
+td input{width:62px}.dim{color:var(--dim)}input[type=color]{width:40px;height:32px;padding:2px}
+svg{display:block;touch-action:none;background:var(--card);border-radius:6px}
+details{border:1px solid var(--line);border-radius:4px;padding:6px 10px;margin:6px 0}summary{cursor:pointer;font-weight:600}
+td{vertical-align:top}@page{size:A4 landscape;margin:10mm}
+@media print{:root{color-scheme:light;--bg:#fff!important;--card:#fff!important;--ink:#000!important;--dim:#444!important;--line:#999!important}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{background:#fff}nav,.tools,h1{display:none}.scroll{overflow:visible}svg{width:100%!important;height:auto!important}}
+</style></head><body>
+<h1>Patchplan</h1>
+<nav class="row" id="nav"></nav>
+<main id="main"></main>
+<script>
+const KEY='patchplan-v1',$=s=>document.querySelector(s),uid=()=>Math.random().toString(36).slice(2,8);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const blank=()=>({types:[['XLR','#2f7ed8'],['AES','#d9822b'],['AVB','#2a9d68'],['Dante','#c2417a'],['MADI','#8a63d2'],['SDI','#c9a300']].map(([name,c])=>({id:name,name,c})),rooms:[],devices:[],links:{}});
+let S=blank(),tab='setup',draft=[];
+try{S=JSON.parse(localStorage.getItem(KEY))||S}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const dev=id=>S.devices.find(d=>d.id===id);
+const cap=(d,t,dir)=>d.ports.filter(p=>p.t===t&&p.d===dir).reduce((a,p)=>a+p.n,0);
+const used=(id,t,dir)=>Object.entries(S.links).reduce((a,[k,n])=>{const[f,y,to]=k.split('|');return a+(y===t&&(dir==='out'?f:to)===id?n:0)},0);
+const opts=(a,sel)=>a.map(x=>`<option value="${x.id}"${x.id===sel?' selected':''}>${esc(x.name)}</option>`).join('');
+function addRoom(name){const i=S.rooms.length;S.rooms.push({id:uid(),name,x:20+(i%3)*300,y:20+Math.floor(i/3)*260})}
+
+const tn=id=>(S.types.find(t=>t.id===id)||{name:'?'}).name;
+const portText=p=>`${p.n} ${esc(tn(p.t))} ${p.d}`;
+let editing='',msg='';
+function setup(){const btn=(a,id,l)=>`<button data-a="${a}" data-id="${id}">${l}</button>`;return `<div class="row">${btn('savep','','Save project file')}${btn('savel','','Save rooms and devices file')}<label>Open a file <input type="file" id="file" accept=".json"></label><span role="status">${esc(msg)}</span></div><div class="cols">
+<section class="box"><h2>Rooms</h2>
+<div class="row"><input id="rn" placeholder="Room name, e.g. FOH"><button data-a="room">Add room</button></div>
+${S.rooms.map(r=>`<div class="row">${esc(r.name)}${btn('delroom',r.id,'Remove')}</div>`).join('')}
+<h2>Connection types</h2>
+${S.types.map(t=>`<div class="row"><input type="color" value="${t.c}" data-color="${t.id}" aria-label="${esc(t.name)} colour">${esc(t.name)}</div>`).join('')}
+<div class="row"><input id="tn" placeholder="New type, e.g. speakON"><button data-a="type">Add type</button></div></section>
+<section class="box"><h2>${editing?'Edit device':'New device'}</h2>
+<div class="row"><input id="dn" placeholder="Device name" value="${esc(form.name)}"><select id="dr" aria-label="Room">${opts(S.rooms,form.room)}</select>${editing?'':`<label>Copies <input id="dq" type="number" min="1" max="50" value="${form.qty}" style="width:70px"></label>`}</div>
+<div class="row"><input id="pn" type="number" min="1" value="8" style="width:70px" aria-label="Port count"><select id="pt">${opts(S.types)}</select><select id="pd"><option value="in">inputs</option><option value="out">outputs</option></select><button data-a="port">Add ports</button></div>
+${draft.map((p,i)=>`<div class="row">${portText(p)}${btn('delport',i,'Remove')}</div>`).join('')||'<p class="dim">No ports yet.</p>'}
+<div class="row">${btn('device','',editing?'Save changes':'Add device')}${btn('preset','','Save as template')}${btn('clear','',editing?'Cancel':'Clear')}</div>
+<h2>Templates</h2>${(S.presets||[]).map((p,i)=>`<div class="row">${esc(p.name)}${btn('use',i,'Use')}${btn('delpre',i,'Remove')}</div>`).join('')||'<p class="dim">Saved device profiles appear here.</p>'}</section>
+<section class="box"><h2>Devices</h2>
+${S.devices.map(d=>`<p><b>${esc(d.name)}</b><br><span class="dim">${d.ports.map(portText).join(', ')}</span></p><div class="row"><select data-move="${d.id}" aria-label="Room">${opts(S.rooms,d.room)}</select>${btn('edit',d.id,'Edit')}${btn('dup',d.id,'Duplicate')}${btn('deldev',d.id,'Remove')}</div>`).join('')||'<p class="dim">Add a room, then a device.</p>'}
+<div class="row"><button data-a="reset">Start over</button></div></section></div>`}
+
+const copy=a=>a.map(p=>({...p}));
+function fit(){const u={};Object.entries(S.links).forEach(([k,n])=>{const[f,t,to]=k.split('|'),a=f+t+'o',b=to+t+'i',m=Math.min(n,cap(dev(f),t,'out')-(u[a]||0),cap(dev(to),t,'in')-(u[b]||0));if(m>0){S.links[k]=m;u[a]=(u[a]||0)+m;u[b]=(u[b]||0)+m}else delete S.links[k]})}
+function addPreset(name,ports){S.presets||=[];const p={name,ports:copy(ports)},i=S.presets.findIndex(x=>x.name===name);if(i<0)S.presets.push(p);else S.presets[i]=p}
+async function download(filename,obj){try{if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,1)],{type:'application/json'}));a.download=filename;a.click();msg='Saved '+filename;render();return}const d=await window.claude.use('downloads');if(!d){msg='Saving files is not available in this view.'}else{await d.save({filename,data:JSON.stringify(obj,null,1)});msg='Saved '+filename}}catch(e){msg='The file was not saved.'}render()}
+function library(){const L=new Map((S.presets||[]).map(p=>[p.name,p.ports]));S.devices.forEach(d=>L.has(d.name)||L.set(d.name,d.ports));return{kind:'library',types:S.types,rooms:S.rooms.map(r=>r.name),presets:[...L].map(([name,ports])=>({name,ports}))}}
+function load(text){const o=JSON.parse(text),ok=v=>/^[\w ]+$/.test(v),need=c=>{if(!c)throw 0};
+const types=ts=>ts.forEach(t=>need(ok(t.id)&&/^#[0-9a-f]{6}$/i.test(t.c)&&typeof t.name==='string'));
+const ports=ps=>ps.forEach(p=>{need(ok(p.t)&&(p.d==='in'||p.d==='out'));p.n=Math.max(1,parseInt(p.n)||1)});
+types(o.types);
+if(o.kind==='library'){const map={};o.types.forEach(t=>{let m=S.types.find(x=>x.name===t.name);if(!m){m={...t};if(S.types.some(x=>x.id===m.id))m.id=uid();S.types.push(m)}map[t.id]=m.id});
+o.presets.forEach(p=>{ports(p.ports);addPreset(String(p.name),p.ports.map(x=>({...x,t:map[x.t]})))});o.rooms.forEach(n=>S.rooms.some(r=>r.name===n)||addRoom(String(n)));msg='Rooms and templates added.'}
+else{o.rooms.forEach(r=>{need(ok(r.id));r.x=+r.x||40;r.y=+r.y||20});o.devices.forEach(d=>{need(ok(d.id)&&o.rooms.some(r=>r.id===d.room));ports(d.ports);if(d.x!=null){d.x=+d.x||20;d.y=+d.y||40}});
+Object.entries(o.links).forEach(([k,n])=>{const[f,t,to]=k.split('|');need(o.devices.some(d=>d.id===f)&&o.devices.some(d=>d.id===to)&&o.types.some(x=>x.id===t));o.links[k]=+n||0});
+Object.values(o.route||{}).forEach(r=>{for(const k in r)r[k]=+r[k]||0});(o.presets||[]).forEach(p=>ports(p.ports));o.fields=(o.fields||[]).map(clean);S=o;draft=[];editing='';msg='Project opened.'}}
+const clean=n=>String(n).replace(/[^\w ()\/.\-Ω²]/g,'').trim();
+
+function patch(){const h=S.types.map(t=>{const from=S.devices.filter(d=>cap(d,t.id,'out')),to=S.devices.filter(d=>cap(d,t.id,'in'));if(!from.length||!to.length)return'';
+return `<section class="box scroll" style="margin-bottom:12px"><h2 style="border-left:8px solid ${t.c};padding-left:8px">${esc(t.name)}</h2><table><tr><th>From ↓ to →</th>${to.map(d=>`<th>${esc(d.name)}<br><span class="dim">${used(d.id,t.id,'in')}/${cap(d,t.id,'in')} in</span></th>`).join('')}</tr>
+${from.map(f=>`<tr><th>${esc(f.name)}<br><span class="dim">${used(f.id,t.id,'out')}/${cap(f,t.id,'out')} out</span></th>${to.map(d=>{const k=`${f.id}|${t.id}|${d.id}`;return `<td>${f===d?'':`<input type="number" min="0" data-link="${k}" value="${S.links[k]||''}" aria-label="Channels from ${esc(f.name)} to ${esc(d.name)}">`}</td>`}).join('')}</tr>`).join('')}</table></section>`}).join('');
+return `<p class="dim">Type the number of channels in a cell. It is capped at the free ports on both ends.</p>`+(h||'<p>Add devices with matching outputs and inputs first.</p>')}
+
+let mode='',sel='';
+const meta=id=>(S.meta||{})[id]||{};
+function report(){const m=mode,s=sel;mode='';sel='';const svg=(drawing().match(/<svg[\s\S]*<\/svg>/)||[''])[0];mode=m;sel=s;
+const where=id=>{const d=dev(id);return `${esc(d.name)}<br><span class="dim">${esc(S.rooms.find(r=>r.id===d.room).name)}</span>`};
+return `${window.claude?'<p class="tools">To save as PDF, use this page’s Export → PDF.</p>':'<button class="tools" data-a="print">Print or save as PDF</button>'}<h2>Cable report, ${new Date().toLocaleDateString('en-GB')}</h2><div class="scroll">${svg}</div><h2 style="margin-top:16px">Cable schedule</h2><div class="scroll"><table><tr><th>#</th><th>Type</th><th>From</th><th>To</th><th>Labels</th><th>Channels</th><th>Length (m)</th><th>Notes</th>${(S.fields||[]).map(n=>`<th>${n}</th>`).join('')}</tr>${lines().map((e,i)=>{const x=meta(e.id);return `<tr><td>${i+1}</td><td>${esc(e.k.name)}</td><td>${where(e.f)}</td><td>${where(e.to)}</td><td>${esc(e.a)}${e.b!==e.a?' / '+esc(e.b):''}</td><td>${S.links[e.key]}</td><td>${esc(x.len||'')}</td><td>${esc(x.note||'')}</td>${(S.fields||[]).map(n=>`<td>${esc(x['p:'+n]||'')}</td>`).join('')}</tr>`}).join('')}</table></div>`}
+function lines(){const L=[];Object.entries(S.links).forEach(([k,n])=>{const[f,t,to]=k.split('|'),c=(S.lab||{})[k]||{},A=(c.a||'').split(',').map(x=>x.trim()),B=(c.b||'').split(',').map(x=>x.trim()),m=Math.max(A.length,B.length),ty=S.types.find(x=>x.id===t);
+for(let i=0;i<m;i++){const id=k+'#'+i,r=(S.route||{})[id]||{},def=`${n}× ${ty.name}`;L.push({id,key:k,f,to,k:ty,a:A[i]||(B[i]||def),b:B[i]||(A[i]||def),ds:r.ds||1,dt:r.dt||-1,off:r.off||0,oy:r.offy||0})}});return L}
+const height=(id,E)=>{const c={'-1':0,'1':0};E.forEach(e=>{if(e.f===id)c[e.ds]++;if(e.to===id)c[e.dt]++});return 40+20*Math.max(1,c['-1'],c['1'])};
+function drawing(){const E=lines(),boxes={};let body='';
+S.rooms.forEach(r=>{let y=40,w=260,h=80;const inner=S.devices.filter(d=>d.room===r.id).map(d=>{const dh=height(d.id,E),x=d.x??20,dy=d.y??y;y+=dh+20;w=Math.max(w,x+240);h=Math.max(h,dy+dh+20);
+const X=r.x+x,Y=r.y+dy,n={'-1':0,'1':0};
+E.forEach(e=>{if(e.to===d.id){e.tx=X+(e.dt>0?220:0);e.ty=Y+40+20*n[e.dt]++;e.tr=r}if(e.f===d.id){e.sx=X+(e.ds>0?220:0);e.sy=Y+40+20*n[e.ds]++;e.sr=r}});
+return `<g data-dev="${d.id}"${mode==='dev'?' style="cursor:move"':''}><rect x="${X}" y="${Y}" width="220" height="${dh}" rx="4" fill="var(--card)" stroke="var(--ink)"${mode==='dev'?' stroke-dasharray="5 3"':''}/><text x="${X+110}" y="${Y+18}" text-anchor="middle" font-weight="600">${esc(d.name)}</text>${[-1,1].map(s=>{const io=[E.some(e=>e.to===d.id&&e.dt===s)&&'IN',E.some(e=>e.f===d.id&&e.ds===s)&&'OUT'].filter(Boolean).join('/')||(s<0?'IN':'OUT');return `<text x="${X+(s<0?8:212)}" y="${Y+18}" font-size="11" font-weight="600" fill="var(--dim)" text-anchor="${s<0?'start':'end'}">${io}</text>`}).join('')}</g>`}).join('');
+boxes[r.id]={w,h};body+=`<g data-room="${r.id}" style="cursor:move"><rect x="${r.x}" y="${r.y}" width="${w}" height="${h}" rx="8" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="${r.x+12}" y="${r.y+22}" font-size="16" font-weight="600">${esc(r.name)}</text>${inner}</g>`});
+let W=600,H=300;S.rooms.forEach(r=>{W=Math.max(W,r.x+boxes[r.id].w+90);H=Math.max(H,r.y+boxes[r.id].h+40+E.length*7)});
+let wires='',grips='',list='';
+E.forEach((e,i)=>{if(!e.sr||!e.tr)return;const{sx,sy,tx,ty,ds,dt,off,oy}=e,col=`var(--c${S.types.indexOf(e.k)})`,st=22+(i%6)*7;let d,hx,hy;
+const simple=ds!==dt&&(tx-sx)*ds>=40;
+if((simple||ds===dt)&&!oy){const m=(simple?(sx+tx)/2+(i%7)*7-21:ds>0?Math.max(sx,tx)+st:Math.min(sx,tx)-st)+off;d=`M${sx} ${sy}H${m}V${ty}H${tx}`;hx=m;hy=(sy+ty)/2}
+else{const a=simple||ds===dt?(simple?(sx+tx)/2+(i%7)*7-21:ds>0?Math.max(sx,tx)+st:Math.min(sx,tx)-st)+off:sx+ds*st+off,b=tx+dt*st,sb=e.sr.y+boxes[e.sr.id].h,tb=e.tr.y+boxes[e.tr.id].h;
+const y=(simple||ds===dt?(sy+ty)/2:sb+20<e.tr.y?(sb+e.tr.y)/2:tb+20<e.sr.y?(tb+e.sr.y)/2:Math.max(sb,tb)+14+i*6)+oy;d=`M${sx} ${sy}H${a}V${y}H${b}V${ty}H${tx}`;hx=a;hy=y}
+const txt=(x,y,side,t)=>`<text x="${x-side*6}" y="${y-4}" font-size="11" font-weight="600" fill="${col}" text-anchor="${side>0?'end':'start'}">${esc(t)}</text>`;
+wires+=`<g opacity="${sel&&sel!==e.id?.12:1}"><path data-hi="${e.id}" d="${d}" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke" style="cursor:pointer"/><g pointer-events="none"><path d="${d}" fill="none" stroke="${col}" stroke-width="${sel===e.id?5:2.5}"/><circle cx="${sx}" cy="${sy}" r="3.5" fill="${col}"/><path d="M${tx} ${ty}l${dt*8} -5v10z" fill="${col}"/>${txt(sx,sy,ds,e.a)}${txt(tx,ty,dt,e.b)}</g></g>`;
+if(mode==='cable')grips+=`<rect data-cab="${e.id}" x="${hx-7}" y="${hy-7}" width="14" height="14" fill="${col}" stroke="var(--ink)" style="cursor:move"/>`+[['ds',sx,sy],['dt',tx,ty]].map(([p,x,y])=>`<circle data-flip="${e.id}" data-end="${p}" cx="${x}" cy="${y}" r="8" fill="var(--card)" stroke="${col}" stroke-width="3" style="cursor:pointer"/>`).join('')});
+let key='';
+S.types.forEach((ty,i)=>{const ks=Object.keys(S.links).filter(k=>k.split('|')[1]===ty.id);if(!ks.length)return;
+key+=`<label><input type="color" value="${ty.c}" data-color="${ty.id}"> ${esc(ty.name)}</label>`;
+list+=`<details data-fold="${ty.id}"${folds.has(ty.id)?' open':''}><summary style="border-left:8px solid var(--c${i});padding-left:8px">${esc(ty.name)} (${ks.length})</summary>`;
+ks.forEach(k=>{const[f,,to]=k.split('|'),c=(S.lab||{})[k]||{};
+list+=`<div class="row"><span>${esc(dev(f).name)} to ${esc(dev(to).name)} (${S.links[k]})</span><input data-lab="${k}" data-end="a" value="${esc(c.a||'')}" placeholder="Label at source" aria-label="Label at source"><input data-lab="${k}" data-end="b" value="${esc(c.b||'')}" placeholder="Label at destination" aria-label="Label at destination"></div>`});list+='</details>'});
+const btn=(m,l)=>`<button data-a="mode" data-id="${m}" aria-pressed="${mode===m}">${l}</button>`;
+const hint={'':'Drag a room to move it.',dev:'Drag devices to arrange them inside their room.',cable:'Click a round end to swap which side of the box it uses. Drag a square in any direction to move that cable run.'}[mode];
+return `<div class="row tools">${btn('','Move rooms')}${btn('dev','Arrange devices')}${btn('cable','Edit cables')}<button data-a="tidy">Auto-arrange</button></div><p class="dim tools">${hint}</p><div class="row tools">${key}</div><div class="box tools" style="margin-bottom:10px"><div class="row"><label>Trace a cable <select id="pick"><option value="">None</option>${E.map((e,i)=>`<option value="${e.id}"${sel===e.id?' selected':''}>${i+1}. ${esc(dev(e.f).name)} to ${esc(dev(e.to).name)}: ${esc(e.a)}</option>`).join('')}</select></label></div><div class="row"><input id="fn" placeholder="New parameter, e.g. Core size"><button data-a="field">Add parameter</button>${(S.fields||[]).map((n,i)=>`<button data-a="delfield" data-id="${i}">Remove ${n}</button>`).join('')}</div>${E.some(e=>e.id===sel)?`<div class="row"><input data-meta="len" type="number" min="0" step="any" placeholder="Length (m)" aria-label="Length in metres" value="${esc(meta(sel).len||'')}"><input data-meta="note" placeholder="Notes" aria-label="Notes" value="${esc(meta(sel).note||'')}">${(S.fields||[]).map(n=>`<input data-meta="p:${n}" placeholder="${n}" aria-label="${n}" value="${esc(meta(sel)['p:'+n]||'')}">`).join('')}</div>`:'<span class="dim">Click a cable or pick one to highlight it and add details.</span>'}</div>
+<div class="scroll"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" fill="var(--ink)" role="img" aria-label="Wiring schematic">${body}${wires}${grips}</svg></div>
+<section class="box tools" style="margin-top:12px"><h2>Cable labels</h2><p class="dim">For separate cables, split labels with commas: MADI 1A, MADI 1B.</p>${list||'<p>Patch something first.</p>'}</section>`}
+
+const form={name:'',room:'',qty:1};
+const folds=new Set();
+const paint=()=>S.types.forEach((t,i)=>document.documentElement.style.setProperty('--c'+i,t.c));
+document.addEventListener('toggle',e=>{const f=e.target.dataset.fold;if(f)e.target.open?folds.add(f):folds.delete(f)},true);
+function later(){setTimeout(()=>{const a=document.activeElement,q=a&&a.dataset&&a.dataset.lab?`[data-lab="${a.dataset.lab}"][data-end="${a.dataset.end}"]`:a&&a.dataset&&a.dataset.meta?`[data-meta="${a.dataset.meta}"]`:'';render();if(q)$(q)?.focus()})}
+function render(){if(S.ohms){const n='Resistance (Ω)';S.fields=[...new Set([...(S.fields||[]),n])];Object.values(S.meta||{}).forEach(m=>{if(m.ohm)m['p:'+n]=m.ohm;delete m.ohm});delete S.ohms}paint();$('#nav').innerHTML=[['setup','1. Rooms and devices'],['patch','2. Patch matrix'],['drawing','3. Schematic'],['report','4. Report']].map(([k,l])=>`<button data-tab="${k}" aria-pressed="${k===tab}">${l}</button>`).join('');
+$('#main').innerHTML={setup,patch,drawing,report}[tab]();save()}
+
+function tidy(){const depth={};S.rooms.forEach(r=>depth[r.id]=0);
+for(let p=1;p<S.rooms.length;p++)Object.keys(S.links).forEach(k=>{const[f,,t]=k.split('|'),a=dev(f).room,b=dev(t).room;if(a!==b&&depth[b]<=depth[a]&&depth[a]+1<S.rooms.length)depth[b]=depth[a]+1});
+const cols=[...new Set(Object.values(depth))].sort((a,b)=>a-b),ys={};
+S.devices.forEach(d=>{delete d.x;delete d.y});S.route={};const E=lines();
+S.rooms.forEach(r=>{const c=cols.indexOf(depth[r.id]),h=Math.max(80,40+S.devices.filter(d=>d.room===r.id).reduce((a,d)=>a+height(d.id,E)+20,0));r.x=40+c*370;r.y=ys[c]||20;ys[c]=r.y+h+60})}
+
+function example(){S=blank();['Stage','FOH','Broadcast'].forEach(addRoom);
+const add=(name,i,ports)=>{const d={id:uid(),name,room:S.rooms[i].id,ports:ports.map(([n,t,d])=>({n,t,d}))};S.devices.push(d);return d.id};
+const a=add('Stage rack',0,[[32,'XLR','in'],[16,'XLR','out'],[64,'MADI','out']]),b=add('Console',1,[[8,'XLR','in'],[8,'XLR','out'],[2,'AES','out'],[64,'MADI','in']]),c=add('Broadcast desk',2,[[2,'AES','in'],[8,'XLR','in']]);
+S.links={[`${a}|MADI|${b}`]:64,[`${b}|AES|${c}`]:2,[`${b}|XLR|${a}`]:8};tidy()}
+
+document.addEventListener('click',ev=>{const hit=ev.target.closest('[data-hi]');if(hit){sel=sel===hit.dataset.hi?'':hit.dataset.hi;render();return}
+const b=ev.target.closest('button');if(!b)return;const{a,id,tab:t}=b.dataset;
+
+if(t){tab=t}
+if(a==='room'&&$('#rn').value.trim())addRoom($('#rn').value.trim());
+if(a==='type'){const n=$('#tn').value.trim().replace(/\|/g,'');if(n&&!S.types.some(x=>x.name===n))S.types.push({id:uid(),name:n,c:['#d64545','#0f9aa8','#7a8f1f','#8b5e3c','#5560d6','#e0619f'][S.types.length%6]})}
+if(a==='port'){const n=parseInt($('#pn').value),type=$('#pt').value,d=$('#pd').value;if(n>0)draft.push({n,t:type,d})}
+if(a==='clear'){draft=[];editing='';form.name=''}
+if(a==='delport')draft.splice(+id,1);
+if(a==='device'){const name=form.name.trim(),room=$('#dr').value;if(!name||!room||!draft.length){b.textContent='Needs a name, room and ports';return}
+if(editing){Object.assign(dev(editing),{name,room,ports:copy(draft)});fit();editing='';draft=[];form.name=''}
+else{const q=Math.max(1,Math.min(50,parseInt(form.qty)||1));for(let i=1;i<=q;i++)S.devices.push({id:uid(),name:q>1?`${name} ${i}`:name,room,ports:copy(draft)});form.name='';form.qty=1}}
+if(a==='preset'){if(!form.name.trim()||!draft.length){b.textContent='Needs a name and ports';return}addPreset(form.name.trim(),draft)}
+if(a==='use'){const p=S.presets[id];draft=copy(p.ports);form.name=p.name;editing=''}
+if(a==='delpre')S.presets.splice(+id,1);
+if(a==='edit'||a==='dup'){const d=dev(id);draft=copy(d.ports);form.name=d.name;form.room=d.room;editing=a==='edit'?id:''}
+if(a==='print'){window.print();return}
+if(a==='savep'){download('patchplan-project.json',S);return}
+if(a==='savel'){download('patchplan-library.json',library());return}
+if(a==='field'){const n=clean($('#fn').value);S.fields||=[];if(n&&!S.fields.includes(n))S.fields.push(n)}
+if(a==='delfield')S.fields.splice(+id,1);
+if(a==='deldev'||a==='delroom'){const gone=a==='deldev'?[id]:S.devices.filter(d=>d.room===id).map(d=>d.id);S.devices=S.devices.filter(d=>!gone.includes(d.id));Object.keys(S.links).forEach(k=>{const p=k.split('|');if(gone.includes(p[0])||gone.includes(p[2]))delete S.links[k]});if(a==='delroom')S.rooms=S.rooms.filter(r=>r.id!==id)}
+if(a==='tidy')tidy();
+if(a==='mode')mode=id;
+if(a==='deldev'&&editing===id){editing='';draft=[]}
+if(a==='example'||a==='reset'){if((S.rooms.length||S.devices.length)&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Replace everything?';return}if(a==='example')example();else S=blank();draft=[]}
+render()});
+document.addEventListener('input',e=>{if(e.target.id==='dn')form.name=e.target.value;if(e.target.id==='dr')form.room=e.target.value;if(e.target.id==='dq')form.qty=e.target.value});
+document.addEventListener('change',e=>{const{color,move,link}=e.target.dataset;
+if(color)return;
+if(e.target.id==='file'){const f=e.target.files[0];if(f)f.text().then(load).catch(()=>msg='That file could not be read.').then(render);return}
+else if(e.target.id==='pick')sel=e.target.value;
+else if(e.target.dataset.meta){((S.meta||={})[sel]||={})[e.target.dataset.meta]=e.target.value}
+else if(move){const d=dev(move);d.room=e.target.value;delete d.x;delete d.y}
+else if(e.target.dataset.lab){const{lab,end}=e.target.dataset;((S.lab||={})[lab]||={})[end]=e.target.value}
+else if(link){const[f,t,to]=link.split('|'),old=S.links[link]||0,max=Math.min(cap(dev(f),t,'out')-used(f,t,'out'),cap(dev(to),t,'in')-used(to,t,'in'))+old,n=Math.max(0,Math.min(max,parseInt(e.target.value)||0));if(n)S.links[link]=n;else delete S.links[link]}
+else return;later()});
+document.addEventListener('input',e=>{const id=e.target.dataset.color;if(!id)return;S.types.find(t=>t.id===id).c=e.target.value;paint();save()});
+let drag=null;
+document.addEventListener('pointerdown',e=>{const q=n=>e.target.closest(`[data-${n}]`),R=S.route||={};let el,set,ox,oy;
+if(mode==='cable'&&(el=q('flip'))){const{flip,end}=el.dataset,r=R[flip]||={};r[end]=-(r[end]||(end==='ds'?1:-1));r.off=r.offy=0;render();return}
+if(mode==='cable'&&(el=q('cab'))){const r=R[el.dataset.cab]||={},z=0;ox=r.off||0;oy=r.offy||0;set=(x,y)=>{r.off=x;r.offy=y}}
+else if(mode==='dev'&&(el=q('dev'))){const d=dev(el.dataset.dev),rect=el.querySelector('rect'),r=S.rooms.find(r=>r.id===d.room);
+S.devices.filter(o=>o.room===d.room).forEach(o=>{const b=$(`[data-dev="${o.id}"] rect`);o.x=b.x.baseVal.value-r.x;o.y=b.y.baseVal.value-r.y});
+ox=d.x;oy=d.y;set=(x,y)=>{d.x=Math.max(20,x);d.y=Math.max(40,y)}}
+else if(mode===''&&(el=q('room'))){const r=S.rooms.find(r=>r.id===el.dataset.room);ox=r.x;oy=r.y;set=(x,y)=>{r.x=Math.max(40,x);r.y=Math.max(10,y)}}
+else return;drag={set,ox,oy,px:e.clientX,py:e.clientY};e.preventDefault()});
+document.addEventListener('pointermove',e=>{if(!drag)return;const snap=v=>Math.round(v/10)*10;drag.set(snap(drag.ox+e.clientX-drag.px),snap(drag.oy+e.clientY-drag.py));const l=$('.scroll').scrollLeft;render();$('.scroll').scrollLeft=l});
+['pointerup','pointercancel'].forEach(n=>document.addEventListener(n,()=>drag=null));
+render();
+</script></body></html>
