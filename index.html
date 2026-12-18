@@ -38,7 +38,7 @@ label.f{display:inline-flex;flex-direction:column;gap:2px;font-size:13px;color:v
 <nav class="row" id="nav"></nav>
 <main id="main"></main><div id="welcome"></div>
 <script>
-const KEY='patchplan-v1',$=s=>document.querySelector(s),uid=()=>Math.random().toString(36).slice(2,8);
+const KEY='patchplan-clean-v1',$=s=>document.querySelector(s),uid=()=>Math.random().toString(36).slice(2,8);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const blank=()=>({types:[['XLR','#2f7ed8'],['AES','#d9822b'],['AVB','#2a9d68'],['Dante','#c2417a'],['MADI','#8a63d2'],['SDI','#c9a300']].map(([name,c])=>({id:name,name,c})),rooms:[],devices:[],links:{}});
 let S=blank(),tab='setup',draft=[];
@@ -76,7 +76,7 @@ return `<div class="overlay"><div class="modal wide" role="dialog" aria-modal="t
 <div class="row"><button data-a="autox">Patch in order (1\u21921, 2\u21922\u2026)</button><button data-a="clearx" class="danger">Clear all</button><button data-a="closedrill" class="primary">Done</button></div>
 <table class="grid">${head}<tbody>${body}</tbody></table></div></div>`}
 let need='',tips=true,welcome=true;
-try{welcome=!localStorage.getItem('patchplan-seen')}catch(e){}
+try{welcome=!localStorage.getItem('patchplan-clean-seen')}catch(e){}
 function setup(){const btn=(a,id,l)=>`<button data-a="${a}" data-id="${id}">${l}</button>`,noRooms=!S.rooms.length,fold=(k,t,body)=>`<details data-fold="${k}"${folds.has(k)?' open':''}><summary>${t}</summary>${body}</details>`;
 return `<div class="cols">
 <section class="box"><h2><span class="num">1</span>Add your rooms</h2><p class="dim">A room is a place on the drawing, such as FOH, Stage or Rack room.</p>
@@ -177,11 +177,6 @@ const cols=[...new Set(Object.values(depth))].sort((a,b)=>a-b),ys={};
 S.devices.forEach(d=>{delete d.x;delete d.y});S.route={};const E=lines();
 S.rooms.forEach(r=>{const c=cols.indexOf(depth[r.id]),h=Math.max(80,40+S.devices.filter(d=>d.room===r.id).reduce((a,d)=>a+height(d.id,E)+20,0));r.x=40+c*370;r.y=ys[c]||20;ys[c]=r.y+h+60})}
 
-function example(){S=blank();['Stage','FOH','Broadcast'].forEach(addRoom);
-const add=(name,i,ports)=>{const d={id:uid(),name,room:S.rooms[i].id,ports:ports.map(([n,t,d])=>({n,t,d}))};S.devices.push(d);return d.id};
-const a=add('Stage rack',0,[[32,'XLR','in'],[16,'XLR','out'],[64,'MADI','out']]),b=add('Console',1,[[8,'XLR','in'],[8,'XLR','out'],[2,'AES','out'],[64,'MADI','in']]),c=add('Broadcast desk',2,[[2,'AES','in'],[8,'XLR','in']]);
-S.links={[`${a}|MADI|${b}`]:64,[`${b}|AES|${c}`]:2,[`${b}|XLR|${a}`]:8};tidy()}
-
 document.addEventListener('click',ev=>{const dr=ev.target.closest('[data-drill]');if(dr){drill=dr.dataset.drill;S.cx||={};syncAll();render();return}
 const xc=ev.target.closest('[data-x]');if(xc){toggleX(drill,xc.dataset.x);return}
 const hit=ev.target.closest('[data-hi]');if(hit){sel=sel===hit.dataset.hi?'':hit.dataset.hi;render();return}
@@ -190,7 +185,7 @@ if((a==='deldev'||a==='delroom')&&!b.dataset.sure){b.dataset.sure=1;b.textConten
 if(a==='closedrill')drill='';
 if(a==='autox'){S.links[drill]=9999;S.cx[drill]=[];syncAll()}
 if(a==='clearx'){delete S.links[drill];delete S.cx[drill]}
-if(a==='help')welcome=true;if(a==='tips')tips=!tips;if(a==='close'){welcome=false;try{localStorage.setItem('patchplan-seen','1')}catch(e){}}
+if(a==='help')welcome=true;if(a==='tips')tips=!tips;if(a==='close'){welcome=false;try{localStorage.setItem('patchplan-clean-seen','1')}catch(e){}}
 
 if(t){tab=t}
 if(a==='room'&&$('#rn').value.trim())addRoom($('#rn').value.trim());
@@ -214,7 +209,7 @@ if(a==='deldev'||a==='delroom'){const gone=a==='deldev'?[id]:S.devices.filter(d=
 if(a==='tidy')tidy();
 if(a==='mode')mode=id;
 if(a==='deldev'&&editing===id){editing='';draft=[]}
-if(a==='example'||a==='reset'){if((S.rooms.length||S.devices.length)&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Replace everything?';return}if(a==='example')example();else S=blank();draft=[]}
+if(a==='reset'){if((S.rooms.length||S.devices.length)&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Replace everything?';return}S=blank();draft=[]}
 render()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&drill){drill='';render();return}if(e.key!=='Enter')return;const m={rn:'room',tn:'type',pn:'port'}[e.target.id];if(m)document.querySelector(`[data-a="${m}"]`).click()});
 document.addEventListener('input',e=>{if(e.target.id==='dn')form.name=e.target.value;if(e.target.id==='dr')form.room=e.target.value;if(e.target.id==='dq')form.qty=e.target.value});
