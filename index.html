@@ -21,11 +21,22 @@ td input{width:62px}.dim{color:var(--dim)}input[type=color]{width:40px;height:32
 svg{display:block;touch-action:none;background:var(--card);border-radius:6px}
 details{border:1px solid var(--line);border-radius:4px;padding:6px 10px;margin:6px 0}summary{cursor:pointer;font-weight:600}
 td{vertical-align:top}@page{size:A4 landscape;margin:10mm}
-@media print{:root{color-scheme:light;--bg:#fff!important;--card:#fff!important;--ink:#000!important;--dim:#444!important;--line:#999!important}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{background:#fff}nav,.tools,h1{display:none}.scroll{overflow:visible}svg{width:100%!important;height:auto!important}}
+button.primary{background:#1f6feb;border-color:#1f6feb;color:#fff;font-weight:600}button.danger{color:#c0392b;border-color:#c0392b;background:transparent;margin-left:auto}
+button.secondary{border-color:#1f6feb;color:#1f6feb;background:transparent}button.big{padding:9px 20px;font-size:16px}
+.row:has(label.f){align-items:flex-end}.sub{border:1px dashed var(--line);border-radius:6px;padding:2px 10px 8px;margin:10px 0;background:var(--bg)}input,select,button{box-sizing:border-box;min-height:34px}
+.grid{border-collapse:separate;border-spacing:0}.grid td,.grid th{padding:0;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);width:24px;min-width:24px;height:24px;text-align:center;font-size:11px;background:var(--card)}
+.grid thead th{position:sticky;top:0;z-index:2;background:var(--bg)}.grid tbody th{position:sticky;left:0;z-index:1;background:var(--bg);padding:0 6px}.grid .g{border-left:2px solid var(--ink)}.grid tr.g td,.grid tr.g th{border-top:2px solid var(--ink)}
+.x{width:22px;height:22px;min-height:0!important;padding:0!important;border:0!important;background:transparent;cursor:pointer;color:transparent}.x:hover{background:var(--line)}.x.on{color:#fff}.xo{color:var(--dim);opacity:.4}
+.modal.wide{max-width:96vw;max-height:92vh;overflow:auto}button.ch{min-height:26px;padding:0 6px;margin-left:4px}.sm{font-size:11px;color:var(--dim)}
+label.f{display:inline-flex;flex-direction:column;gap:2px;font-size:13px;color:var(--dim)}h3{font-size:15px;margin:10px 0 4px}
+.num{display:inline-block;width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--bg);text-align:center;line-height:24px;margin-right:6px;font-size:14px}.off{opacity:.55}
+.banner{background:var(--ink);color:var(--bg);border-radius:6px;padding:10px 14px;margin:0 0 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.banner span{flex:1 1 240px}.banner button{background:var(--bg);color:var(--ink)}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}.modal{background:var(--card);max-width:480px;border-radius:8px;padding:20px}.modal li{margin:6px 0}.need{color:#c0392b;font-weight:600}
+@media print{.banner,.overlay{display:none}:root{color-scheme:light;--bg:#fff!important;--card:#fff!important;--ink:#000!important;--dim:#444!important;--line:#999!important}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{background:#fff}nav,.tools,h1{display:none}.scroll{overflow:visible}svg{width:100%!important;height:auto!important}}
 </style></head><body>
 <h1>Patchplan</h1>
 <nav class="row" id="nav"></nav>
-<main id="main"></main>
+<main id="main"></main><div id="welcome"></div>
 <script>
 const KEY='patchplan-v1',$=s=>document.querySelector(s),uid=()=>Math.random().toString(36).slice(2,8);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -42,28 +53,63 @@ function addRoom(name){const i=S.rooms.length;S.rooms.push({id:uid(),name,x:20+(
 const tn=id=>(S.types.find(t=>t.id===id)||{name:'?'}).name;
 const portText=p=>`${p.n} ${esc(tn(p.t))} ${p.d}`;
 let editing='',msg='';
-function setup(){const btn=(a,id,l)=>`<button data-a="${a}" data-id="${id}">${l}</button>`;return `<div class="row">${btn('savep','','Save project file')}${btn('savel','','Save rooms and devices file')}<label>Open a file <input type="file" id="file" accept=".json"></label><span role="status">${esc(msg)}</span></div><div class="cols">
-<section class="box"><h2>Rooms</h2>
-<div class="row"><input id="rn" placeholder="Room name, e.g. FOH"><button data-a="room">Add room</button></div>
-${S.rooms.map(r=>`<div class="row">${esc(r.name)}${btn('delroom',r.id,'Remove')}</div>`).join('')}
-<h2>Connection types</h2>
-${S.types.map(t=>`<div class="row"><input type="color" value="${t.c}" data-color="${t.id}" aria-label="${esc(t.name)} colour">${esc(t.name)}</div>`).join('')}
-<div class="row"><input id="tn" placeholder="New type, e.g. speakON"><button data-a="type">Add type</button></div></section>
-<section class="box"><h2>${editing?'Edit device':'New device'}</h2>
-<div class="row"><input id="dn" placeholder="Device name" value="${esc(form.name)}"><select id="dr" aria-label="Room">${opts(S.rooms,form.room)}</select>${editing?'':`<label>Copies <input id="dq" type="number" min="1" max="50" value="${form.qty}" style="width:70px"></label>`}</div>
-<div class="row"><input id="pn" type="number" min="1" value="8" style="width:70px" aria-label="Port count"><select id="pt">${opts(S.types)}</select><select id="pd"><option value="in">inputs</option><option value="out">outputs</option></select><button data-a="port">Add ports</button></div>
-${draft.map((p,i)=>`<div class="row">${portText(p)}${btn('delport',i,'Remove')}</div>`).join('')||'<p class="dim">No ports yet.</p>'}
-<div class="row">${btn('device','',editing?'Save changes':'Add device')}${btn('preset','','Save as template')}${btn('clear','',editing?'Cancel':'Clear')}</div>
-<h2>Templates</h2>${(S.presets||[]).map((p,i)=>`<div class="row">${esc(p.name)}${btn('use',i,'Use')}${btn('delpre',i,'Remove')}</div>`).join('')||'<p class="dim">Saved device profiles appear here.</p>'}</section>
-<section class="box"><h2>Devices</h2>
-${S.devices.map(d=>`<p><b>${esc(d.name)}</b><br><span class="dim">${d.ports.map(portText).join(', ')}</span></p><div class="row"><select data-move="${d.id}" aria-label="Room">${opts(S.rooms,d.room)}</select>${btn('edit',d.id,'Edit')}${btn('dup',d.id,'Duplicate')}${btn('deldev',d.id,'Remove')}</div>`).join('')||'<p class="dim">Add a room, then a device.</p>'}
+let drill='';
+const fmt=k=>{const ps=((S.cx||{})[k]||[]).slice().sort((a,b)=>a[0]-b[0]),R=[];ps.forEach(([o,i])=>{const r=R[R.length-1];if(r&&r.o2+1===o&&r.i2+1===i){r.o2=o;r.i2=i}else R.push({o1:o,o2:o,i1:i,i2:i})});const g=(a,b)=>a===b?a:a+'\u2013'+b;return R.map(r=>`${g(r.o1,r.o2)} \u2192 ${g(r.i1,r.i2)}`).join('; ')};
+function sync(k){const[f,t,to]=k.split('|');if(!dev(f)||!dev(to)||!S.links[k])return;const oc=cap(dev(f),t,'out'),ic=cap(dev(to),t,'in'),uo=new Set(),ui=new Set();
+Object.entries(S.cx).forEach(([kk,pp])=>{if(kk===k||!Array.isArray(pp))return;const[f2,t2,to2]=kk.split('|');pp.forEach(([o,i])=>{if(f2===f&&t2===t)uo.add(o);if(to2===to&&t2===t)ui.add(i)})});
+const so=new Set(),si=new Set();let ps=(Array.isArray(S.cx[k])?S.cx[k]:[]).filter(([o,i])=>o>=1&&i>=1&&o<=oc&&i<=ic&&!uo.has(o)&&!ui.has(i)&&!so.has(o)&&!si.has(i)&&so.add(o)&&si.add(i)).slice(0,S.links[k]);
+let o=1,i=1;while(ps.length<S.links[k]){while(o<=oc&&(uo.has(o)||so.has(o)))o++;while(i<=ic&&(ui.has(i)||si.has(i)))i++;if(o>oc||i>ic)break;ps.push([o,i]);so.add(o);si.add(i)}
+if(ps.length){S.cx[k]=ps;S.links[k]=ps.length}else{delete S.cx[k];delete S.links[k]}}
+function syncAll(){if(!S.cx||typeof S.cx!=='object')S.cx={};Object.keys(S.cx).forEach(k=>{if(!S.links[k])delete S.cx[k]});Object.keys(S.links).forEach(sync)}
+function toggleX(k,x){const[o,i]=x.split(',').map(Number),[f,t,to]=k.split('|');S.cx||={};const ps=S.cx[k]||=[],ix=ps.findIndex(p=>p[0]===o&&p[1]===i);
+if(ix>=0)ps.splice(ix,1);else{let busy=false;Object.entries(S.cx).forEach(([kk,pp])=>{const[f2,t2,to2]=kk.split('|');pp.forEach(([o2,i2])=>{if((f2===f&&t2===t&&o2===o)||(to2===to&&t2===t&&i2===i))busy=true})});if(busy)return;ps.push([o,i])}
+if(ps.length)S.links[k]=ps.length;else{delete S.links[k];delete S.cx[k]}render()}
+function drillHtml(){const[f,t,to]=drill.split('|'),F=dev(f),T=dev(to),ty=S.types.find(x=>x.id===t);if(!F||!T||!ty){drill='';return''}
+const oc=cap(F,t,'out'),ic=cap(T,t,'in'),pair=new Set(((S.cx||{})[drill]||[]).map(p=>p[0]+','+p[1])),uo={},ui={},c=S.types.indexOf(ty);
+Object.entries(S.cx||{}).forEach(([kk,pp])=>{const[f2,t2,to2]=kk.split('|');pp.forEach(([o,i])=>{if(f2===f&&t2===t)uo[o]=kk;if(to2===to&&t2===t)ui[i]=kk})});
+const gc=n=>(n-1)%8===0&&n>1?' g':'',head=`<thead><tr><th></th>${Array.from({length:ic},(_,n)=>`<th class="${gc(n+1).trim()}">${n+1}</th>`).join('')}</tr></thead>`;
+const body=Array.from({length:oc},(_,a)=>{const o=a+1;return `<tr class="${gc(o).trim()}"><th>${o}</th>${Array.from({length:ic},(_,b)=>{const i=b+1,k=o+','+i;
+if(pair.has(k))return `<td class="${gc(i).trim()}"><button class="x on" style="background:var(--c${c})" data-x="${k}" aria-pressed="true" aria-label="Remove patch: output ${o} to input ${i}" title="Out ${o} \u2192 In ${i}">\u25cf</button></td>`;
+const bo=uo[o],bi=ui[i];if(bo||bi)return `<td class="${gc(i).trim()}"><span class="x xo" title="${bo?`Output ${o} is already patched to ${esc(dev(bo.split('|')[2]).name)}`:`Input ${i} is already fed by ${esc(dev(bi.split('|')[0]).name)}`}">\u00b7</span></td>`;
+return `<td class="${gc(i).trim()}"><button class="x" data-x="${k}" aria-pressed="false" aria-label="Patch output ${o} to input ${i}" title="Out ${o} \u2192 In ${i}">\u25cf</button></td>`}).join('')}</tr>`}).join('');
+return `<div class="overlay"><div class="modal wide" role="dialog" aria-modal="true" aria-label="Channel patch"><h2 style="border-left:8px solid var(--c${c});padding-left:8px">${esc(ty.name)}: ${esc(F.name)} out \u2192 ${esc(T.name)} in</h2><p class="dim">Rows are outputs on ${esc(F.name)}, columns are inputs on ${esc(T.name)}. Click a crosspoint to patch it, click again to remove. Faded dots are already used elsewhere.</p>
+<div class="row"><button data-a="autox">Patch in order (1\u21921, 2\u21922\u2026)</button><button data-a="clearx" class="danger">Clear all</button><button data-a="closedrill" class="primary">Done</button></div>
+<table class="grid">${head}<tbody>${body}</tbody></table></div></div>`}
+let need='',tips=true,welcome=true;
+try{welcome=!localStorage.getItem('patchplan-seen')}catch(e){}
+function setup(){const btn=(a,id,l)=>`<button data-a="${a}" data-id="${id}">${l}</button>`,noRooms=!S.rooms.length,fold=(k,t,body)=>`<details data-fold="${k}"${folds.has(k)?' open':''}><summary>${t}</summary>${body}</details>`;
+return `<div class="cols">
+<section class="box"><h2><span class="num">1</span>Add your rooms</h2><p class="dim">A room is a place on the drawing, such as FOH, Stage or Rack room.</p>
+<div class="row"><label class="f">Room name<input id="rn" placeholder="e.g. FOH"></label><button data-a="room">Add room</button></div>
+${S.rooms.map(r=>`<div class="row">${esc(r.name)}${btn('delroom',r.id,'Remove')}</div>`).join('')||'<p class="dim">No rooms yet.</p>'}</section>
+<section class="box${noRooms?' off':''}"><h2><span class="num">2</span>${editing?'Edit device':'Add your devices'}</h2>${noRooms?'<p>Add a room first.</p>':`<p class="dim">Name the device, then add its ports one group at a time.</p>
+<div class="row"><label class="f">Device name<input id="dn" placeholder="e.g. Console" value="${esc(form.name)}"></label><label class="f">Room<select id="dr">${opts(S.rooms,form.room)}</select></label>${editing?'':`<label class="f">Copies<input id="dq" type="number" min="1" max="50" value="${form.qty}" style="width:70px"></label>`}</div>
+<div class="sub"><h3>Ports for this device</h3><div class="row"><label class="f">How many<input id="pn" type="number" min="1" value="8" style="width:70px"></label><label class="f">Connector<select id="pt">${opts(S.types)}</select></label><label class="f">Direction<select id="pd"><option value="in">inputs</option><option value="out">outputs</option></select></label><button data-a="port">Add these ports</button></div>
+<p class="dim">Example: 8 XLR inputs, then add 8 XLR outputs.</p>
+${draft.map((p,i)=>`<div class="row"><b>${portText(p)}</b>${btn('delport',i,'Remove')}</div>`).join('')||'<p class="dim">No ports added yet.</p>'}</div>
+${need?`<p class="need" role="alert">${need}</p>`:''}
+<div class="row">${btn('device','',editing?'Save changes':'Add device')}${btn('clear','',editing?'Cancel':'Clear form')}</div>`}</section>
+<section class="box"><h2>Your devices</h2>
+${S.devices.map(d=>`<p><b>${esc(d.name)}</b><br><span class="dim">${d.ports.map(portText).join(', ')}</span></p><div class="row"><select data-move="${d.id}" aria-label="Room">${opts(S.rooms,d.room)}</select>${btn('edit',d.id,'Edit')}${btn('dup',d.id,'Duplicate')}${btn('deldev',d.id,'Remove')}</div>`).join('')||'<p class="dim">Devices you add appear here.</p>'}
+${fold('tpl','Templates (reuse a device)',`<div class="row">${btn('preset','','Save form as template')}</div>`+((S.presets||[]).map((p,i)=>`<div class="row">${esc(p.name)}${btn('use',i,'Use')}${btn('delpre',i,'Remove')}</div>`).join('')||'<p class="dim">Saved device profiles appear here.</p>'))}
+${fold('more','More options: connection types and files',`<h3>Connection types</h3>${S.types.map(t=>`<div class="row"><input type="color" value="${t.c}" data-color="${t.id}" aria-label="${esc(t.name)} colour">${esc(t.name)}</div>`).join('')}<div class="row"><label class="f">New type<input id="tn" placeholder="e.g. speakON"></label><button data-a="type">Add type</button></div><h3>Files</h3><div class="row">${btn('savep','','Save project file')}${btn('savel','','Save rooms and devices file')}</div><div class="row"><label class="f">Open a file<input type="file" id="file" accept=".json"></label></div><p role="status">${esc(msg)}</p>`)}
 <div class="row"><button data-a="reset">Start over</button></div></section></div>`}
 
+const canPatch=()=>S.types.some(t=>S.devices.some(f=>cap(f,t.id,'out')&&S.devices.some(d=>d!==f&&cap(d,t.id,'in'))));
+const style=()=>document.querySelectorAll&&document.querySelectorAll('button[data-a]').forEach(b=>{const a=b.dataset.a;b.classList.toggle('danger',/^del|^reset$/.test(a));b.classList.toggle('primary',['room','device','type','field'].includes(a));b.classList.toggle('secondary',a==='port');b.classList.toggle('big',a==='device')});
+function guide(){if(!tips)return '<div class="row tools"><button data-a="tips">Show tips</button></div>';const R=S.rooms.length,D=S.devices.length,L=Object.keys(S.links).length;let m,go;
+if(tab==='setup'){if(!R)m='Step 1 of 4: add a room. Type a name in box 1 and press Enter.';else if(!D)m='Step 2 of 4: build a device. Name it, add its ports, then press Add device.';else if(!canPatch())m='Step 2 of 4: add another device. To patch, you need one device with outputs and another with matching inputs.';else if(!L){m='Step 3 of 4: connect your devices in the Patch matrix.';go=['patch','Open the Patch matrix']}else{m='Your devices are patched. Have a look at the drawing.';go=['drawing','Open the Schematic']}}
+else if(tab==='patch'){if(!canPatch()){m='Not ready to patch yet: you need one device with outputs and another with matching inputs.';go=['setup','Back to devices']}else if(!L)m='Type a number in a cell to send that many channels from the device on the left (an output) to the device along the top (an input).';else{m='Patch looks good. Open the Schematic to see it.';go=['drawing','Open the Schematic']}}
+else if(tab==='drawing'){if(!L){m='Nothing is patched yet.';go=canPatch()?['patch','Open the Patch matrix']:['setup','Back to devices']}else m='Step 4 of 4: press Auto-arrange first, then drag rooms and use the buttons for devices and cables. Click a cable to highlight it.'}
+else m='Check the cable schedule, then save it as a PDF.';
+return `<div class="banner tools"><span>${m}</span>${go?`<button data-tab="${go[0]}">${go[1]}</button>`:''}<button data-a="tips">Hide tips</button></div>`}
+const welcomeHtml=()=>`<div class="overlay"><div class="modal" role="dialog" aria-modal="true" aria-label="Welcome"><h2>Welcome to Patchplan</h2><p>Draw a wiring schematic in four steps:</p><ol><li><b>Add rooms</b>, such as FOH or Stage.</li><li><b>Add devices</b> and their ports, such as 8 XLR inputs.</li><li><b>Patch</b> devices together in the matrix.</li><li><b>Tidy the schematic</b> and save it as a PDF.</li></ol><p class="dim">Your work is kept in this browser. Use Save project file under More options to keep a copy.</p><button data-a="close">Start</button></div></div>`;
+
 const copy=a=>a.map(p=>({...p}));
-function fit(){const u={};Object.entries(S.links).forEach(([k,n])=>{const[f,t,to]=k.split('|'),a=f+t+'o',b=to+t+'i',m=Math.min(n,cap(dev(f),t,'out')-(u[a]||0),cap(dev(to),t,'in')-(u[b]||0));if(m>0){S.links[k]=m;u[a]=(u[a]||0)+m;u[b]=(u[b]||0)+m}else delete S.links[k]})}
+function fit(){const u={};Object.entries(S.links).forEach(([k,n])=>{const[f,t,to]=k.split('|'),a=f+t+'o',b=to+t+'i',m=Math.min(n,cap(dev(f),t,'out')-(u[a]||0),cap(dev(to),t,'in')-(u[b]||0));if(m>0){S.links[k]=m;u[a]=(u[a]||0)+m;u[b]=(u[b]||0)+m}else delete S.links[k]});syncAll()}
 function addPreset(name,ports){S.presets||=[];const p={name,ports:copy(ports)},i=S.presets.findIndex(x=>x.name===name);if(i<0)S.presets.push(p);else S.presets[i]=p}
 async function download(filename,obj){try{if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,1)],{type:'application/json'}));a.download=filename;a.click();msg='Saved '+filename;render();return}const d=await window.claude.use('downloads');if(!d){msg='Saving files is not available in this view.'}else{await d.save({filename,data:JSON.stringify(obj,null,1)});msg='Saved '+filename}}catch(e){msg='The file was not saved.'}render()}
-function library(){const L=new Map((S.presets||[]).map(p=>[p.name,p.ports]));S.devices.forEach(d=>L.has(d.name)||L.set(d.name,d.ports));return{kind:'library',types:S.types,rooms:S.rooms.map(r=>r.name),presets:[...L].map(([name,ports])=>({name,ports}))}}
+function library(){const L=new Map((S.presets||[]).map(p=>[p.name,p.ports]));return{kind:'library',types:S.types,rooms:S.rooms.map(r=>r.name),presets:[...L].map(([name,ports])=>({name,ports}))}}
 function load(text){const o=JSON.parse(text),ok=v=>/^[\w ]+$/.test(v),need=c=>{if(!c)throw 0};
 const types=ts=>ts.forEach(t=>need(ok(t.id)&&/^#[0-9a-f]{6}$/i.test(t.c)&&typeof t.name==='string'));
 const ports=ps=>ps.forEach(p=>{need(ok(p.t)&&(p.d==='in'||p.d==='out'));p.n=Math.max(1,parseInt(p.n)||1)});
@@ -72,21 +118,22 @@ if(o.kind==='library'){const map={};o.types.forEach(t=>{let m=S.types.find(x=>x.
 o.presets.forEach(p=>{ports(p.ports);addPreset(String(p.name),p.ports.map(x=>({...x,t:map[x.t]})))});o.rooms.forEach(n=>S.rooms.some(r=>r.name===n)||addRoom(String(n)));msg='Rooms and templates added.'}
 else{o.rooms.forEach(r=>{need(ok(r.id));r.x=+r.x||40;r.y=+r.y||20});o.devices.forEach(d=>{need(ok(d.id)&&o.rooms.some(r=>r.id===d.room));ports(d.ports);if(d.x!=null){d.x=+d.x||20;d.y=+d.y||40}});
 Object.entries(o.links).forEach(([k,n])=>{const[f,t,to]=k.split('|');need(o.devices.some(d=>d.id===f)&&o.devices.some(d=>d.id===to)&&o.types.some(x=>x.id===t));o.links[k]=+n||0});
-Object.values(o.route||{}).forEach(r=>{for(const k in r)r[k]=+r[k]||0});(o.presets||[]).forEach(p=>ports(p.ports));o.fields=(o.fields||[]).map(clean);S=o;draft=[];editing='';msg='Project opened.'}}
+Object.values(o.route||{}).forEach(r=>{for(const k in r)r[k]=+r[k]||0});(o.presets||[]).forEach(p=>ports(p.ports));o.fields=(o.fields||[]).map(clean);S=o;syncAll();draft=[];editing='';msg='Project opened.'}}
 const clean=n=>String(n).replace(/[^\w ()\/.\-Ω²]/g,'').trim();
 
 function patch(){const h=S.types.map(t=>{const from=S.devices.filter(d=>cap(d,t.id,'out')),to=S.devices.filter(d=>cap(d,t.id,'in'));if(!from.length||!to.length)return'';
 return `<section class="box scroll" style="margin-bottom:12px"><h2 style="border-left:8px solid ${t.c};padding-left:8px">${esc(t.name)}</h2><table><tr><th>From ↓ to →</th>${to.map(d=>`<th>${esc(d.name)}<br><span class="dim">${used(d.id,t.id,'in')}/${cap(d,t.id,'in')} in</span></th>`).join('')}</tr>
-${from.map(f=>`<tr><th>${esc(f.name)}<br><span class="dim">${used(f.id,t.id,'out')}/${cap(f,t.id,'out')} out</span></th>${to.map(d=>{const k=`${f.id}|${t.id}|${d.id}`;return `<td>${f===d?'':`<input type="number" min="0" data-link="${k}" value="${S.links[k]||''}" aria-label="Channels from ${esc(f.name)} to ${esc(d.name)}">`}</td>`}).join('')}</tr>`).join('')}</table></section>`}).join('');
-return `<p class="dim">Type the number of channels in a cell. It is capped at the free ports on both ends.</p>`+(h||'<p>Add devices with matching outputs and inputs first.</p>')}
+${from.map(f=>`<tr><th>${esc(f.name)}<br><span class="dim">${used(f.id,t.id,'out')}/${cap(f,t.id,'out')} out</span></th>${to.map(d=>{const k=`${f.id}|${t.id}|${d.id}`;return `<td>${f===d?'':`<input type="number" min="0" data-link="${k}" value="${S.links[k]||''}" aria-label="Channels from ${esc(f.name)} to ${esc(d.name)}"><button class="ch" data-drill="${k}" aria-label="Choose individual channels from ${esc(f.name)} to ${esc(d.name)}" title="Choose individual channels">\u229e</button>${S.links[k]?`<div class="sm">${fmt(k)}</div>`:''}`}</td>`}).join('')}</tr>`).join('')}</table></section>`}).join('');
+return `<p class="dim">Type a number in a cell to patch channels in order, or press \u229e to choose individual channels. The small text shows output \u2192 input.</p>`+(h||'<p>Add devices with matching outputs and inputs first.</p>')}
 
 let mode='',sel='';
 const meta=id=>(S.meta||{})[id]||{};
 function report(){const m=mode,s=sel;mode='';sel='';const svg=(drawing().match(/<svg[\s\S]*<\/svg>/)||[''])[0];mode=m;sel=s;
 const where=id=>{const d=dev(id);return `${esc(d.name)}<br><span class="dim">${esc(S.rooms.find(r=>r.id===d.room).name)}</span>`};
-return `${window.claude?'<p class="tools">To save as PDF, use this page’s Export → PDF.</p>':'<button class="tools" data-a="print">Print or save as PDF</button>'}<h2>Cable report, ${new Date().toLocaleDateString('en-GB')}</h2><div class="scroll">${svg}</div><h2 style="margin-top:16px">Cable schedule</h2><div class="scroll"><table><tr><th>#</th><th>Type</th><th>From</th><th>To</th><th>Labels</th><th>Channels</th><th>Length (m)</th><th>Notes</th>${(S.fields||[]).map(n=>`<th>${n}</th>`).join('')}</tr>${lines().map((e,i)=>{const x=meta(e.id);return `<tr><td>${i+1}</td><td>${esc(e.k.name)}</td><td>${where(e.f)}</td><td>${where(e.to)}</td><td>${esc(e.a)}${e.b!==e.a?' / '+esc(e.b):''}</td><td>${S.links[e.key]}</td><td>${esc(x.len||'')}</td><td>${esc(x.note||'')}</td>${(S.fields||[]).map(n=>`<td>${esc(x['p:'+n]||'')}</td>`).join('')}</tr>`}).join('')}</table></div>`}
+return `${window.claude?'<p class="tools">To save as PDF, use this page’s Export → PDF.</p>':'<button class="tools" data-a="print">Print or save as PDF</button>'}<h2>Cable report, ${new Date().toLocaleDateString('en-GB')}</h2><div class="scroll">${svg}</div><h2 style="margin-top:16px">Cable schedule</h2><div class="scroll"><table><tr><th>#</th><th>Type</th><th>From</th><th>To</th><th>Labels</th><th>Channels</th><th>Patched (out \u2192 in)</th><th>Length (m)</th><th>Notes</th>${(S.fields||[]).map(n=>`<th>${n}</th>`).join('')}</tr>${lines().map((e,i)=>{const x=meta(e.id);return `<tr><td>${i+1}</td><td>${esc(e.k.name)}</td><td>${where(e.f)}</td><td>${where(e.to)}</td><td>${esc(e.a)}${e.b!==e.a?' / '+esc(e.b):''}</td><td>${S.links[e.key]}</td><td>${fmt(e.key)}</td><td>${esc(x.len||'')}</td><td>${esc(x.note||'')}</td>${(S.fields||[]).map(n=>`<td>${esc(x['p:'+n]||'')}</td>`).join('')}</tr>`}).join('')}</table></div>`}
+function rng(a){const u=[...new Set(a)].sort((x,y)=>x-y),R=[];u.forEach(v=>{const r=R[R.length-1];if(r&&r[1]+1===v)r[1]=v;else R.push([v,v])});return R.map(([x,y])=>x===y?x:x+'\u2013'+y).join(', ')}
 function lines(){const L=[];Object.entries(S.links).forEach(([k,n])=>{const[f,t,to]=k.split('|'),c=(S.lab||{})[k]||{},A=(c.a||'').split(',').map(x=>x.trim()),B=(c.b||'').split(',').map(x=>x.trim()),m=Math.max(A.length,B.length),ty=S.types.find(x=>x.id===t);
-for(let i=0;i<m;i++){const id=k+'#'+i,r=(S.route||{})[id]||{},def=`${n}× ${ty.name}`;L.push({id,key:k,f,to,k:ty,a:A[i]||(B[i]||def),b:B[i]||(A[i]||def),ds:r.ds||1,dt:r.dt||-1,off:r.off||0,oy:r.offy||0})}});return L}
+for(let i=0;i<m;i++){const id=k+'#'+i,r=(S.route||{})[id]||{},def=`${n}× ${ty.name}`,ps=(S.cx||{})[k]||[],dA=ps.length?`${ty.name} out ${rng(ps.map(p=>p[0]))}`:def,dB=ps.length?`${ty.name} in ${rng(ps.map(p=>p[1]))}`:def;L.push({id,key:k,f,to,k:ty,a:A[i]||(B[i]||dA),b:B[i]||(A[i]||dB),ds:r.ds||1,dt:r.dt||-1,off:r.off||0,oy:r.offy||0})}});return L}
 const height=(id,E)=>{const c={'-1':0,'1':0};E.forEach(e=>{if(e.f===id)c[e.ds]++;if(e.to===id)c[e.dt]++});return 40+20*Math.max(1,c['-1'],c['1'])};
 function drawing(){const E=lines(),boxes={};let body='';
 S.rooms.forEach(r=>{let y=40,w=260,h=80;const inner=S.devices.filter(d=>d.room===r.id).map(d=>{const dh=height(d.id,E),x=d.x??20,dy=d.y??y;y+=dh+20;w=Math.max(w,x+240);h=Math.max(h,dy+dh+20);
@@ -121,8 +168,8 @@ const folds=new Set();
 const paint=()=>S.types.forEach((t,i)=>document.documentElement.style.setProperty('--c'+i,t.c));
 document.addEventListener('toggle',e=>{const f=e.target.dataset.fold;if(f)e.target.open?folds.add(f):folds.delete(f)},true);
 function later(){setTimeout(()=>{const a=document.activeElement,q=a&&a.dataset&&a.dataset.lab?`[data-lab="${a.dataset.lab}"][data-end="${a.dataset.end}"]`:a&&a.dataset&&a.dataset.meta?`[data-meta="${a.dataset.meta}"]`:'';render();if(q)$(q)?.focus()})}
-function render(){if(S.ohms){const n='Resistance (Ω)';S.fields=[...new Set([...(S.fields||[]),n])];Object.values(S.meta||{}).forEach(m=>{if(m.ohm)m['p:'+n]=m.ohm;delete m.ohm});delete S.ohms}paint();$('#nav').innerHTML=[['setup','1. Rooms and devices'],['patch','2. Patch matrix'],['drawing','3. Schematic'],['report','4. Report']].map(([k,l])=>`<button data-tab="${k}" aria-pressed="${k===tab}">${l}</button>`).join('');
-$('#main').innerHTML={setup,patch,drawing,report}[tab]();save()}
+function render(){const mo=document.querySelector('.modal.wide'),st=mo&&[mo.scrollTop,mo.scrollLeft];if(S.ohms){const n='Resistance (Ω)';S.fields=[...new Set([...(S.fields||[]),n])];Object.values(S.meta||{}).forEach(m=>{if(m.ohm)m['p:'+n]=m.ohm;delete m.ohm});delete S.ohms}paint();$('#nav').innerHTML=[['setup','1. Rooms and devices'],['patch','2. Patch matrix'],['drawing','3. Schematic'],['report','4. Report']].map(([k,l])=>`<button data-tab="${k}" aria-pressed="${k===tab}">${l}</button>`).join('')+'<button data-a="help">Help</button>';
+$('#main').innerHTML=guide()+{setup,patch,drawing,report}[tab]();$('#welcome').innerHTML=welcome?welcomeHtml():drill?drillHtml():'';if(st&&drill){const n=document.querySelector('.modal.wide');if(n){n.scrollTop=st[0];n.scrollLeft=st[1]}}if(tab==='setup'&&!S.rooms.length&&!welcome)$('#rn')?.focus();style();save()}
 
 function tidy(){const depth={};S.rooms.forEach(r=>depth[r.id]=0);
 for(let p=1;p<S.rooms.length;p++)Object.keys(S.links).forEach(k=>{const[f,,t]=k.split('|'),a=dev(f).room,b=dev(t).room;if(a!==b&&depth[b]<=depth[a]&&depth[a]+1<S.rooms.length)depth[b]=depth[a]+1});
@@ -135,8 +182,15 @@ const add=(name,i,ports)=>{const d={id:uid(),name,room:S.rooms[i].id,ports:ports
 const a=add('Stage rack',0,[[32,'XLR','in'],[16,'XLR','out'],[64,'MADI','out']]),b=add('Console',1,[[8,'XLR','in'],[8,'XLR','out'],[2,'AES','out'],[64,'MADI','in']]),c=add('Broadcast desk',2,[[2,'AES','in'],[8,'XLR','in']]);
 S.links={[`${a}|MADI|${b}`]:64,[`${b}|AES|${c}`]:2,[`${b}|XLR|${a}`]:8};tidy()}
 
-document.addEventListener('click',ev=>{const hit=ev.target.closest('[data-hi]');if(hit){sel=sel===hit.dataset.hi?'':hit.dataset.hi;render();return}
-const b=ev.target.closest('button');if(!b)return;const{a,id,tab:t}=b.dataset;
+document.addEventListener('click',ev=>{const dr=ev.target.closest('[data-drill]');if(dr){drill=dr.dataset.drill;S.cx||={};syncAll();render();return}
+const xc=ev.target.closest('[data-x]');if(xc){toggleX(drill,xc.dataset.x);return}
+const hit=ev.target.closest('[data-hi]');if(hit){sel=sel===hit.dataset.hi?'':hit.dataset.hi;render();return}
+const b=ev.target.closest('button');if(!b)return;const{a,id,tab:t}=b.dataset;need='';
+if((a==='deldev'||a==='delroom')&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Click again to remove';return}
+if(a==='closedrill')drill='';
+if(a==='autox'){S.links[drill]=9999;S.cx[drill]=[];syncAll()}
+if(a==='clearx'){delete S.links[drill];delete S.cx[drill]}
+if(a==='help')welcome=true;if(a==='tips')tips=!tips;if(a==='close'){welcome=false;try{localStorage.setItem('patchplan-seen','1')}catch(e){}}
 
 if(t){tab=t}
 if(a==='room'&&$('#rn').value.trim())addRoom($('#rn').value.trim());
@@ -144,10 +198,10 @@ if(a==='type'){const n=$('#tn').value.trim().replace(/\|/g,'');if(n&&!S.types.so
 if(a==='port'){const n=parseInt($('#pn').value),type=$('#pt').value,d=$('#pd').value;if(n>0)draft.push({n,t:type,d})}
 if(a==='clear'){draft=[];editing='';form.name=''}
 if(a==='delport')draft.splice(+id,1);
-if(a==='device'){const name=form.name.trim(),room=$('#dr').value;if(!name||!room||!draft.length){b.textContent='Needs a name, room and ports';return}
+if(a==='device'){const name=form.name.trim(),room=$('#dr').value;if(!name||!room||!draft.length){need='Before adding the device: '+[!name&&'enter a name',!draft.length&&'add at least one port group (press Add these ports)'].filter(Boolean).join(' and ')+'.';render();return}
 if(editing){Object.assign(dev(editing),{name,room,ports:copy(draft)});fit();editing='';draft=[];form.name=''}
 else{const q=Math.max(1,Math.min(50,parseInt(form.qty)||1));for(let i=1;i<=q;i++)S.devices.push({id:uid(),name:q>1?`${name} ${i}`:name,room,ports:copy(draft)});form.name='';form.qty=1}}
-if(a==='preset'){if(!form.name.trim()||!draft.length){b.textContent='Needs a name and ports';return}addPreset(form.name.trim(),draft)}
+if(a==='preset'){if(!form.name.trim()||!draft.length){need='To save a template, enter a device name and add at least one port.';render();return}addPreset(form.name.trim(),draft)}
 if(a==='use'){const p=S.presets[id];draft=copy(p.ports);form.name=p.name;editing=''}
 if(a==='delpre')S.presets.splice(+id,1);
 if(a==='edit'||a==='dup'){const d=dev(id);draft=copy(d.ports);form.name=d.name;form.room=d.room;editing=a==='edit'?id:''}
@@ -162,6 +216,7 @@ if(a==='mode')mode=id;
 if(a==='deldev'&&editing===id){editing='';draft=[]}
 if(a==='example'||a==='reset'){if((S.rooms.length||S.devices.length)&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Replace everything?';return}if(a==='example')example();else S=blank();draft=[]}
 render()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&drill){drill='';render();return}if(e.key!=='Enter')return;const m={rn:'room',tn:'type',pn:'port'}[e.target.id];if(m)document.querySelector(`[data-a="${m}"]`).click()});
 document.addEventListener('input',e=>{if(e.target.id==='dn')form.name=e.target.value;if(e.target.id==='dr')form.room=e.target.value;if(e.target.id==='dq')form.qty=e.target.value});
 document.addEventListener('change',e=>{const{color,move,link}=e.target.dataset;
 if(color)return;
@@ -170,7 +225,7 @@ else if(e.target.id==='pick')sel=e.target.value;
 else if(e.target.dataset.meta){((S.meta||={})[sel]||={})[e.target.dataset.meta]=e.target.value}
 else if(move){const d=dev(move);d.room=e.target.value;delete d.x;delete d.y}
 else if(e.target.dataset.lab){const{lab,end}=e.target.dataset;((S.lab||={})[lab]||={})[end]=e.target.value}
-else if(link){const[f,t,to]=link.split('|'),old=S.links[link]||0,max=Math.min(cap(dev(f),t,'out')-used(f,t,'out'),cap(dev(to),t,'in')-used(to,t,'in'))+old,n=Math.max(0,Math.min(max,parseInt(e.target.value)||0));if(n)S.links[link]=n;else delete S.links[link]}
+else if(link){const[f,t,to]=link.split('|'),old=S.links[link]||0,max=Math.min(cap(dev(f),t,'out')-used(f,t,'out'),cap(dev(to),t,'in')-used(to,t,'in'))+old,n=Math.max(0,Math.min(max,parseInt(e.target.value)||0));if(n)S.links[link]=n;else delete S.links[link];syncAll()}
 else return;later()});
 document.addEventListener('input',e=>{const id=e.target.dataset.color;if(!id)return;S.types.find(t=>t.id===id).c=e.target.value;paint();save()});
 let drag=null;
